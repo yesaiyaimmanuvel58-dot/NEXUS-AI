@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import './App.css'
 import ChatAssistant from './ChatAssistant.jsx'
+import { API_BASE_URL } from './api.js'
 
 // SUMMARY SECTION PARSER
 const parsePdfSummary = (summary) => {
@@ -192,7 +193,7 @@ function App() {
       }
 
       const response = await fetch(
-        'http://localhost:5000/api/summarize-pdf',
+        `${API_BASE_URL}/api/summarize-pdf`,
         {
           method: 'POST',
           body: formData,
@@ -232,7 +233,7 @@ function App() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/summarize-text',
+        `${API_BASE_URL}/api/summarize-text`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -310,7 +311,7 @@ function App() {
       }
 
       const response = await fetch(
-        'http://localhost:5000/api/analyze-resume',
+        `${API_BASE_URL}/api/analyze-resume`,
         {
           method: 'POST',
           body: formData,
@@ -347,7 +348,7 @@ function App() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/ai-writer',
+        `${API_BASE_URL}/api/ai-writer`,
         {
           method: 'POST',
           headers: {
@@ -403,7 +404,7 @@ function App() {
 
     try {
       const response = await fetch(
-        'http://localhost:5000/api/generate-image',
+        `${API_BASE_URL}/api/generate-image`,
         {
           method: 'POST',
           headers: {

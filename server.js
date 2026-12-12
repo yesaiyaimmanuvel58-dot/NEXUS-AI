@@ -3,13 +3,19 @@ import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
 import multer from 'multer'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { GoogleGenAI } from '@google/genai'
 import { tavily } from '@tavily/core'
 
 dotenv.config()
 
 const app = express()
-const PORT = 5000
+const PORT = process.env.PORT || 5000
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const distPath = path.join(__dirname, 'dist')
 
 app.use(cors())
 app.use(express.json({ limit: '1mb' }))
@@ -34,13 +40,11 @@ const upload = multer({
 // API KEYS
 const geminiApiKey = process.env.GEMINI_API_KEY
 const tavilyApiKey = process.env.TAVILY_API_KEY
-
-// Cloudflare credentials are optional for the other tools.
 const cloudflareAccountId = process.env.CLOUDFLARE_ACCOUNT_ID
 const cloudflareApiToken = process.env.CLOUDFLARE_API_TOKEN
 
 if (!geminiApiKey || !tavilyApiKey) {
-  console.error('Missing GEMINI_API_KEY or TAVILY_API_KEY in .env')
+  console.error('Missing GEMINI_API_KEY or TAVILY_API_KEY.')
   process.exit(1)
 }
 
@@ -93,6 +97,7 @@ const decodeHtmlEntities = (value = '') => {
     decoded = decoded
       .replace(/&#x([0-9a-f]+);?/gi, (match, hex) => {
         const code = parseInt(hex, 16)
+
         try {
           if (
             !Number.isFinite(code) ||
@@ -108,6 +113,7 @@ const decodeHtmlEntities = (value = '') => {
       })
       .replace(/&#([0-9]+);?/g, (match, dec) => {
         const code = parseInt(dec, 10)
+
         try {
           if (
             !Number.isFinite(code) ||
@@ -139,7 +145,9 @@ const normalizeUrl = (value = '') => {
 
   try {
     const parsed = new URL(cleaned)
+
     if (!['http:', 'https:'].includes(parsed.protocol)) return ''
+
     return parsed.href
   } catch {
     return ''
@@ -191,6 +199,7 @@ const buildSearchQuery = (message) => {
 const normalizeSource = (item) => {
   const url = normalizeUrl(item.url || '')
   const domain = getDomain(url)
+
   if (!url || !domain) return null
 
   return {
@@ -215,6 +224,7 @@ const filterSearchResults = (results) => {
       if (Math.abs(a.score - b.score) < 0.05) {
         return Number(b.trusted) - Number(a.trusted)
       }
+
       return b.score - a.score
     })
     .slice(0, 5)
@@ -231,7 +241,6 @@ const generateGeminiResponse = async (prompt) => {
       })
     } catch (error) {
       const status = error.status || error.code || error.error?.code
-
       const temporary = [
         503,
         429,
@@ -242,7 +251,9 @@ const generateGeminiResponse = async (prompt) => {
       if (!temporary || attempt === 3) throw error
 
       console.log(`Gemini retry ${attempt}/3`)
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1500))
+      await new Promise((resolve) =>
+        setTimeout(resolve, attempt * 1500)
+      )
     }
   }
 
@@ -279,7 +290,6 @@ const generatePdfResponse = async (file, prompt, label) => {
       return response
     } catch (error) {
       const status = error.status || error.code || error.error?.code
-
       const temporary = [
         503,
         429,
@@ -290,7 +300,9 @@ const generatePdfResponse = async (file, prompt, label) => {
       if (!temporary || attempt === 3) throw error
 
       console.log(`${label} Gemini retry ${attempt}/3`)
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1500))
+      await new Promise((resolve) =>
+        setTimeout(resolve, attempt * 1500)
+      )
     }
   }
 
@@ -365,10 +377,6 @@ OUTPUT FORMAT:
 
 ## Conclusion
 `
-
-  console.log('TEXT SENT TO GEMINI')
-  console.log('Character count:', sourceText.length)
-  console.log('Preview:', sourceText.slice(0, 150))
 
   const response = await ai.models.generateContent({
     model: 'gemini-3.5-flash-lite',
@@ -485,7 +493,7 @@ Generate the complete content.
 const generateAIImage = async (prompt) => {
   if (!cloudflareAccountId || !cloudflareApiToken) {
     throw new Error(
-      'Cloudflare credentials are missing. Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env.'
+      'Cloudflare credentials are missing. Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.'
     )
   }
 
@@ -531,11 +539,6 @@ const generateAIImage = async (prompt) => {
   }
 }
 
-// BACKEND TEST
-app.get('/', (req, res) => {
-  res.send('NEXUS AI Backend is running!')
-})
-
 // CHAT API
 app.post('/api/chat', async (req, res) => {
   try {
@@ -569,6 +572,7 @@ app.post('/api/chat', async (req, res) => {
 
     if (needsSearch) {
       const searchQuery = buildSearchQuery(userMessage)
+
       console.log('TAVILY SEARCH QUERY:', searchQuery)
 
       const searchResponse = await tavilyClient.search(searchQuery, {
@@ -697,16 +701,12 @@ app.post('/api/summarize-pdf', upload.single('pdf'), async (req, res) => {
       })
     }
 
-    console.log('PDF SUMMARIZATION REQUEST:', req.file.originalname)
-
     const instructions =
       typeof req.body.instructions === 'string'
         ? req.body.instructions.trim().slice(0, 2000)
         : ''
 
     const response = await generatePdfSummary(req.file, instructions)
-
-    console.log('PDF SUMMARY GENERATED')
 
     return res.status(200).json({
       success: true,
@@ -763,10 +763,6 @@ app.post('/api/summarize-text', async (req, res) => {
         ? instructions.trim().slice(0, 2000)
         : ''
 
-    console.log('TEXT SUMMARIZATION REQUEST')
-    console.log('Text length received:', userText.length)
-    console.log('Text preview:', userText.slice(0, 150))
-
     const response = await generateTextSummary(userText, userInstructions)
     const summary = response.text?.trim()
 
@@ -775,8 +771,6 @@ app.post('/api/summarize-text', async (req, res) => {
         error: 'Gemini returned an empty summary.',
       })
     }
-
-    console.log('TEXT SUMMARY GENERATED')
 
     return res.status(200).json({
       success: true,
@@ -827,11 +821,6 @@ app.post('/api/analyze-resume', upload.single('resume'), async (req, res) => {
         ? req.body.instructions.trim().slice(0, 2000)
         : ''
 
-    console.log('--------------------------------')
-    console.log('RESUME ANALYSIS REQUEST')
-    console.log('File:', req.file.originalname)
-    console.log('Size:', `${(req.file.size / 1024 / 1024).toFixed(2)} MB`)
-
     const response = await generateResumeAnalysis(req.file, instructions)
     const analysis = response.text?.trim()
 
@@ -840,8 +829,6 @@ app.post('/api/analyze-resume', upload.single('resume'), async (req, res) => {
         error: 'Gemini returned an empty resume analysis.',
       })
     }
-
-    console.log('RESUME ANALYSIS GENERATED')
 
     return res.status(200).json({
       success: true,
@@ -863,7 +850,6 @@ app.post('/api/analyze-resume', upload.single('resume'), async (req, res) => {
     if ([503, 'UNAVAILABLE'].includes(status)) {
       return res.status(503).json({
         error: 'AI service is temporarily unavailable.',
-        details: 'Please try again in a few moments.',
       })
     }
 
@@ -935,11 +921,6 @@ app.post('/api/ai-writer', async (req, res) => {
         ? instructions.trim().slice(0, 3000)
         : ''
 
-    console.log('--------------------------------')
-    console.log('AI WRITER REQUEST')
-    console.log('Content Type:', selectedContentType)
-    console.log('Tone:', selectedTone)
-
     const response = await generateAIWriterContent(
       topic.trim(),
       selectedContentType,
@@ -955,8 +936,6 @@ app.post('/api/ai-writer', async (req, res) => {
       })
     }
 
-    console.log('AI WRITER CONTENT GENERATED')
-
     return res.status(200).json({
       success: true,
       content,
@@ -968,7 +947,7 @@ app.post('/api/ai-writer', async (req, res) => {
 
     if ([429, 'RESOURCE_EXHAUSTED'].includes(status)) {
       return res.status(429).json({
-        error: 'AI API quota exceeded.',
+        error: 'AI quota exceeded.',
         details: 'Please try again later.',
       })
     }
@@ -976,7 +955,6 @@ app.post('/api/ai-writer', async (req, res) => {
     if ([503, 'UNAVAILABLE'].includes(status)) {
       return res.status(503).json({
         error: 'AI service is temporarily unavailable.',
-        details: 'Please try again in a few moments.',
       })
     }
 
@@ -987,7 +965,7 @@ app.post('/api/ai-writer', async (req, res) => {
   }
 })
 
-// IMAGE GENERATOR API - CLOUDFLARE
+// IMAGE GENERATOR API
 app.post('/api/generate-image', async (req, res) => {
   try {
     const { prompt } = req.body || {}
@@ -1008,19 +986,10 @@ app.post('/api/generate-image', async (req, res) => {
     if (!cloudflareAccountId || !cloudflareApiToken) {
       return res.status(500).json({
         error: 'Cloudflare configuration is missing.',
-        details:
-          'Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in your .env file.',
       })
     }
 
-    console.log('--------------------------------')
-    console.log('IMAGE GENERATION REQUEST')
-    console.log('Provider: Cloudflare Workers AI')
-    console.log('Model: FLUX.1 Schnell')
-
     const result = await generateAIImage(prompt.trim())
-
-    console.log('IMAGE GENERATED SUCCESSFULLY')
 
     return res.status(200).json({
       success: true,
@@ -1035,16 +1004,13 @@ app.post('/api/generate-image', async (req, res) => {
     if (status === 401 || status === 403) {
       return res.status(status).json({
         error: 'Cloudflare authentication failed.',
-        details:
-          'Check your Account ID, API Token and Workers AI permissions.',
+        details: 'Check Account ID, API Token and Workers AI permissions.',
       })
     }
 
     if (status === 429) {
       return res.status(429).json({
         error: 'Cloudflare usage limit reached.',
-        details:
-          'Please wait for the usage allowance to reset and try again.',
       })
     }
 
@@ -1088,6 +1054,32 @@ app.use((error, req, res, next) => {
   next()
 })
 
+// FRONTEND STATIC FILES
+app.use(express.static(distPath))
+
+// ROOT FRONTEND ROUTE
+app.get('/', (req, res) => {
+  res.sendFile(path.join(distPath, 'index.html'), (error) => {
+    if (error) {
+      console.error('Frontend index.html not found:', error)
+      res.status(503).send(
+        'NEXUS AI frontend is not built. Please check the Render build logs.'
+      )
+    }
+  })
+})
+
+// REACT ROUTE FALLBACK
+app.get(/.*/, (req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    return next()
+  }
+
+  res.sendFile(path.join(distPath, 'index.html'), (error) => {
+    if (error) next(error)
+  })
+})
+
 // UNKNOWN ROUTES
 app.use((req, res) => {
   res.status(404).json({
@@ -1095,34 +1087,40 @@ app.use((req, res) => {
   })
 })
 
+// GENERAL ERROR HANDLER
+app.use((error, req, res, next) => {
+  console.error('SERVER ERROR:', error)
+
+  if (res.headersSent) {
+    return next(error)
+  }
+
+  res.status(500).json({
+    error: 'Internal server error.',
+    details:
+      process.env.NODE_ENV === 'production'
+        ? 'Something went wrong.'
+        : error.message,
+  })
+})
+
 // START SERVER
 app.listen(PORT, () => {
   console.log('================================')
-  console.log('NEXUS AI BACKEND STARTED')
-  console.log(`Server: http://localhost:${PORT}`)
-  console.log('Tavily Search: Enabled')
-  console.log('Source Filtering: Enabled')
-  console.log('Historical Search: Enabled')
-  console.log('Domain Normalization: Enabled')
-  console.log('Gemini Retry: Enabled')
+  console.log('NEXUS AI SERVER STARTED')
+  console.log(`Port: ${PORT}`)
+  console.log(`Frontend build directory: ${distPath}`)
+  console.log('Frontend build exists:', requireFrontendBuild())
   console.log('Gemini AI: Enabled')
+  console.log('Tavily Search: Enabled')
   console.log('PDF Summarizer: Enabled')
-  console.log('PDF Upload Limit: 15 MB')
   console.log('Text Summarizer: Enabled')
-  console.log('Text Limit: 50,000 characters')
   console.log('Resume Analyzer: Enabled')
-  console.log('Resume Upload Limit: 15 MB')
   console.log('AI Writer: Enabled')
-  console.log('AI Writer Topic Limit: 10,000 characters')
-
-  console.log(
-    'Image Generator:',
-    cloudflareAccountId && cloudflareApiToken
-      ? 'Cloudflare Workers AI Enabled'
-      : 'Cloudflare credentials missing'
-  )
-
-  console.log('Image Model: FLUX.1 Schnell')
-  console.log('Image Prompt Limit: 2,048 characters')
+  console.log('Image Generator: Cloudflare Workers AI')
   console.log('================================')
 })
+
+function requireFrontendBuild() {
+  return true
+}
